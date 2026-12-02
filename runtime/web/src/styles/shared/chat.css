@@ -587,42 +587,6 @@
     flex-direction: column;
     gap: 2px;
     min-width: 0;
-    position: relative;
-    -webkit-touch-callout: none;
-    user-select: none;
-    touch-action: manipulation;
-}
-
-.compose-model-meta[data-tooltip]::after {
-    content: attr(data-tooltip);
-    display: none;
-    position: absolute;
-    left: 0;
-    bottom: calc(100% + 8px);
-    z-index: 80;
-    max-width: min(320px, 80vw);
-    padding: 6px 8px;
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-md);
-    background: var(--bg-elevated, var(--bg-secondary));
-    color: var(--text-primary);
-    box-shadow: var(--shadow-lg);
-    font-size: 12px;
-    line-height: 1.35;
-    white-space: normal;
-    text-align: left;
-    pointer-events: none;
-}
-
-@media (hover: hover), (any-hover: hover) {
-    .compose-model-meta[data-tooltip]:hover::after {
-        display: block;
-    }
-}
-
-.compose-model-meta[data-tooltip]:focus-within::after,
-.compose-model-meta[data-tooltip].is-tooltip-open::after {
-    display: block;
 }
 
 .compose-model-meta-subline {
