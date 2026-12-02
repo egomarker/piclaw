@@ -523,6 +523,10 @@ export function resolveComposeCacheHitMeta(contextUsage) {
 
 const MODEL_PICKER_CONTEXT_OVERHEAD_TOKENS = 4000;
 const MODEL_PICKER_TOKEN_ESTIMATE_SAFETY_MULTIPLIER = 1.1;
+const MODEL_TOOLTIP_PRESS_MS = 500;
+const MODEL_TOOLTIP_MOVE_TOLERANCE_PX = 10;
+const MODEL_TOOLTIP_CLICK_SUPPRESS_MS = 10000;
+const MODEL_TOOLTIP_AUTO_HIDE_MS = 6000;
 
 function normalizeContextUsageTokens(contextUsage) {
     const tokens = Number(contextUsage?.tokens);
@@ -1247,6 +1251,12 @@ export function ComposeBox({
     const mentionRef = useRef(null);
     const modelPopupRef = useRef(null);
     const modelHintRef = useRef(null);
+    const modelMetaRef = useRef(null);
+    const modelTooltipPressRef = useRef<any>(null);
+    const modelTooltipTimerRef = useRef<any>(null);
+    const modelTooltipHideTimerRef = useRef<any>(null);
+    const modelTooltipSuppressClickUntilRef = useRef(0);
+    const [modelTooltipOpen, setModelTooltipOpen] = useState(false);
     const sessionPopupRef = useRef(null);
     const sessionPopupChatsRef = useRef([]);
     const sessionPopupScrollRestoreRef = useRef(null);
@@ -2301,13 +2311,114 @@ export function ComposeBox({
         }
     };
 
+    const modelTooltipDetachRef = useRef<any>(null);
+
+    const closeModelTooltip = useCallback(() => {
+        setModelTooltipOpen(false);
+        if (modelTooltipHideTimerRef.current) {
+            clearTimeout(modelTooltipHideTimerRef.current);
+            modelTooltipHideTimerRef.current = null;
+        }
+    }, []);
+
     const toggleModelPopup = (event) => {
         event.preventDefault();
         event.stopPropagation();
+        // A long-press that revealed the info tooltip must not also open the picker.
+        if (Date.now() < modelTooltipSuppressClickUntilRef.current) {
+            modelTooltipSuppressClickUntilRef.current = 0;
+            return;
+        }
+        closeModelTooltip();
         popupTypeaheadRef.current = { value: '', updatedAt: 0 };
         setShowSessionPopup(false);
         setShowModelPopup((prev) => !prev);
     };
+
+    const clearModelTooltipPress = useCallback(() => {
+        if (modelTooltipTimerRef.current) {
+            clearTimeout(modelTooltipTimerRef.current);
+            modelTooltipTimerRef.current = null;
+        }
+        modelTooltipPressRef.current = null;
+        const detach = modelTooltipDetachRef.current;
+        modelTooltipDetachRef.current = null;
+        detach?.();
+    }, []);
+
+    const handleModelMetaPointerDown = (event) => {
+        if (event?.isPrimary === false) return;
+        if (event?.pointerType === 'mouse' && Number(event?.button ?? 0) !== 0) return;
+        clearModelTooltipPress();
+        const startX = Number(event?.clientX) || 0;
+        const startY = Number(event?.clientY) || 0;
+        const ownerWindow = event?.currentTarget?.ownerDocument?.defaultView
+            || (typeof window !== 'undefined' ? window : null);
+        if (!ownerWindow) return;
+
+        const handleMove = (moveEvent) => {
+            const dx = (Number(moveEvent?.clientX) || 0) - startX;
+            const dy = (Number(moveEvent?.clientY) || 0) - startY;
+            if (dx * dx + dy * dy > MODEL_TOOLTIP_MOVE_TOLERANCE_PX * MODEL_TOOLTIP_MOVE_TOLERANCE_PX) {
+                clearModelTooltipPress();
+            }
+        };
+        const handleScroll = () => {
+            clearModelTooltipPress();
+        };
+        const detach = () => {
+            ownerWindow.removeEventListener('pointermove', handleMove);
+            ownerWindow.removeEventListener('pointerup', detach);
+            ownerWindow.removeEventListener('pointercancel', detach);
+            ownerWindow.removeEventListener('scroll', handleScroll, true);
+            if (modelTooltipDetachRef.current === detach) modelTooltipDetachRef.current = null;
+        };
+
+        modelTooltipDetachRef.current = detach;
+        ownerWindow.addEventListener('pointermove', handleMove, { passive: true });
+        ownerWindow.addEventListener('pointerup', detach, { once: true });
+        ownerWindow.addEventListener('pointercancel', detach, { once: true });
+        ownerWindow.addEventListener('scroll', handleScroll, { passive: true, capture: true, once: true });
+
+        modelTooltipPressRef.current = { startX, startY };
+        modelTooltipTimerRef.current = ownerWindow.setTimeout(() => {
+            modelTooltipTimerRef.current = null;
+            if (!modelTooltipPressRef.current) return;
+            modelTooltipPressRef.current = null;
+            modelTooltipSuppressClickUntilRef.current = Date.now() + MODEL_TOOLTIP_CLICK_SUPPRESS_MS;
+            setModelTooltipOpen(true);
+            if (modelTooltipHideTimerRef.current) clearTimeout(modelTooltipHideTimerRef.current);
+            modelTooltipHideTimerRef.current = ownerWindow.setTimeout(() => {
+                modelTooltipHideTimerRef.current = null;
+                setModelTooltipOpen(false);
+            }, MODEL_TOOLTIP_AUTO_HIDE_MS);
+        }, MODEL_TOOLTIP_PRESS_MS);
+    };
+
+    useEffect(() => () => {
+        clearModelTooltipPress();
+        if (modelTooltipHideTimerRef.current) clearTimeout(modelTooltipHideTimerRef.current);
+    }, [clearModelTooltipPress]);
+
+    useEffect(() => {
+        if (!modelTooltipOpen) return undefined;
+        const doc = modelMetaRef.current?.ownerDocument
+            || (typeof document !== 'undefined' ? document : null);
+        if (!doc) return undefined;
+        const handleOutsidePointerDown = (event) => {
+            if (modelMetaRef.current?.contains?.(event?.target)) return;
+            closeModelTooltip();
+        };
+        const handleKeyDown = (event) => {
+            if (event?.key === 'Escape') closeModelTooltip();
+        };
+        doc.addEventListener('pointerdown', handleOutsidePointerDown, true);
+        doc.addEventListener('keydown', handleKeyDown, true);
+        return () => {
+            doc.removeEventListener('pointerdown', handleOutsidePointerDown, true);
+            doc.removeEventListener('keydown', handleKeyDown, true);
+        };
+    }, [modelTooltipOpen, closeModelTooltip]);
 
     const handleContextCompact = async () => {
         if (searchMode) return;
@@ -3724,14 +3835,22 @@ export function ComposeBox({
                     ${showComposeMetaRow && html`
                     <div class="compose-meta-row">
                         ${(showModelPickerHint || cacheHitMeta) && html`
-                            <div class="compose-model-meta">
+                            <div
+                                class=${`compose-model-meta${modelTooltipOpen ? ' is-tooltip-open' : ''}`}
+                                ref=${modelMetaRef}
+                                data-tooltip=${showModelPickerHint || modelUsageSectionLabel ? modelHintTitle : null}
+                                onPointerDown=${handleModelMetaPointerDown}
+                                onPointerUp=${clearModelTooltipPress}
+                                onPointerCancel=${clearModelTooltipPress}
+                                onContextMenu=${(event) => event.preventDefault()}
+                            >
                                 ${showModelPickerHint && html`
                                     <button
                                         ref=${modelHintRef}
                                         type="button"
                                         class="compose-model-hint compose-model-hint-btn"
-                                        title=${modelHintTitle}
                                         aria-label=${t('compose.openModelPicker')}
+                                        aria-describedby="compose-model-tooltip"
                                         onClick=${toggleModelPopup}
                                         disabled=${switchingModel}
                                     >
@@ -3740,11 +3859,12 @@ export function ComposeBox({
                                 `}
                                 <div class="compose-model-meta-subline">
                                     ${!switchingModel && modelUsageSectionLabel && html`
-                                        <span class="compose-model-usage-hint" title=${modelHintTitle}>
+                                        <span class="compose-model-usage-hint">
                                             ${modelUsageSectionLabel}
                                         </span>
                                     `}
                                 </div>
+                                <span id="compose-model-tooltip" class="sr-only">${modelHintTitle}</span>
                             </div>
                         `}
                         ${!searchMode && contextUsage && contextUsage.percent != null && html`
