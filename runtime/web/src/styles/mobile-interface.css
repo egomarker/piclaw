@@ -317,6 +317,17 @@ html[data-iphone-standalone-compose-inset="1"] .app-shell.mobile-interface > .co
     border-top: 1px solid var(--border-color);
 }
 
+.app-shell.mobile-interface .chat-session-menu-separator {
+    height: 1px;
+    margin: 8px 0;
+    background: var(--border-color);
+}
+
+.app-shell.mobile-interface .chat-session-menu-quick-actions {
+    justify-content: flex-start;
+    font-weight: 600;
+}
+
 .app-shell.mobile-interface .chat-session-menu-status,
 .app-shell.mobile-interface .custom-tab-context-menu-unavailable {
     padding: 10px 12px;

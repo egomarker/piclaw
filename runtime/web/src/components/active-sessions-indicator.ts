@@ -193,6 +193,10 @@ export function ActiveSessionsIndicator({
             currentChatJid=${currentChatJid}
             onSwitchChat=${onSwitchChat}
             onClose=${() => collapse(false)}
+            onOpenQuickActions=${() => {
+              collapse(false);
+              window.dispatchEvent(new CustomEvent('piclaw:open-quick-actions'));
+            }}
           />
         `}
       </div>

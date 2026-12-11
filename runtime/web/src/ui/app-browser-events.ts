@@ -194,3 +194,20 @@ export function watchKeyboardHelpShortcut(runtime: RuntimeLike = {}): () => void
   doc.addEventListener('keydown', onKeyDown as EventListener);
   return () => doc.removeEventListener('keydown', onKeyDown as EventListener);
 }
+
+/** Register the quick-actions palette shortcut. Works even while typing in compose. */
+export function watchQuickActionsShortcut(runtime: RuntimeLike = {}): () => void {
+  const doc = runtime.document ?? (typeof document !== 'undefined' ? document : null);
+  if (!doc) return () => {};
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (!matchesKeyboardShortcutAction(event, 'openQuickActions')) return;
+    event.preventDefault();
+    const view = (doc as { defaultView?: Window | null }).defaultView
+      ?? (typeof window !== 'undefined' ? window : null);
+    view?.dispatchEvent(new CustomEvent('piclaw:open-quick-actions'));
+  };
+
+  doc.addEventListener('keydown', onKeyDown as EventListener);
+  return () => doc.removeEventListener('keydown', onKeyDown as EventListener);
+}

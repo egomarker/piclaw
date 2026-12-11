@@ -3,6 +3,7 @@ import { getLocalStorageJSON, setLocalStorageItem } from '../utils/storage.js';
 export type KeyboardShortcutActionId =
   | 'openHelp'
   | 'openSettings'
+  | 'openQuickActions'
   | 'previousChat'
   | 'nextChat'
   | 'toggleDock'
@@ -29,6 +30,12 @@ export const KEYBOARD_SHORTCUT_ACTIONS: KeyboardShortcutActionDefinition[] = [
     label: 'Open settings',
     description: 'Open the settings dialog.',
     defaultBindings: ['ctrl+,', 'meta+,', 'alt+,'],
+  },
+  {
+    id: 'openQuickActions',
+    label: 'Open quick actions',
+    description: 'Open the timeline quick actions palette for sessions, workspace commands, and slash commands. Default: Ctrl+Shift+Space.',
+    defaultBindings: ['ctrl+shift+space'],
   },
   {
     id: 'previousChat',
@@ -227,6 +234,7 @@ export function readAllKeyboardShortcutBindings(): Record<KeyboardShortcutAction
 function normalizeEventKey(key: unknown): string {
   const raw = typeof key === 'string' ? key : '';
   if (!raw) return '';
+  if (raw === ' ') return 'space';
   if (raw.length === 1) return raw.toLowerCase();
   return normalizeKeyToken(raw) || raw.toLowerCase();
 }

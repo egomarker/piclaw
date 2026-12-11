@@ -144,6 +144,24 @@ export function TimelineQuickActions({
     const [settings, setSettings] = useState({ workspaceCommands: null, slashCommands: null });
     const rootRef = useRef(null);
     const inputRef = useRef(null);
+    const openRef = useRef(false);
+
+    useEffect(() => {
+        openRef.current = open;
+    }, [open]);
+
+    useEffect(() => {
+        const onOpenQuickActions = () => {
+            if (!openRef.current) {
+                setQuery('');
+                setHighlightIndex(0);
+                setOpen(true);
+            }
+            requestAnimationFrame(() => inputRef.current?.focus?.());
+        };
+        window.addEventListener('piclaw:open-quick-actions', onOpenQuickActions);
+        return () => window.removeEventListener('piclaw:open-quick-actions', onOpenQuickActions);
+    }, []);
 
     const loadSettings = useCallback(async () => {
         try {

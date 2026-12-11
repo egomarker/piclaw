@@ -64,11 +64,13 @@ export function ChatSessionContextMenu({
   currentChatJid,
   onSwitchChat,
   onClose,
+  onOpenQuickActions,
 }: {
   loadActiveChats?: () => Promise<{ chats?: unknown[]; recent_chats?: unknown[] } | unknown[]>;
   currentChatJid?: string | null;
   onSwitchChat?: (chatJid: string) => void;
   onClose?: () => void;
+  onOpenQuickActions?: () => void;
 }) {
   const [requestVersion, setRequestVersion] = useState(0);
   const [state, setState] = useState<{
@@ -172,6 +174,19 @@ export function ChatSessionContextMenu({
           ? html`<div class="chat-session-menu-status" data-testid="chat-session-menu-recent-empty" role="status">No recent sessions.</div>`
           : state.recentChats.map((chat) => renderSessionRow(chat, `${chat.activity_minutes} min`, 'recent'))}
       `}
+      <div class="chat-session-menu-separator" role="separator"></div>
+      <button
+        type="button"
+        class="chat-session-menu-item chat-session-menu-quick-actions"
+        data-testid="chat-session-menu-quick-actions"
+        onClick=${(event: MouseEvent) => {
+          event.preventDefault();
+          event.stopPropagation();
+          onOpenQuickActions?.();
+        }}
+      >
+        <span class="chat-session-menu-label">Quick actions</span>
+      </button>
     </div>
   `;
 }
