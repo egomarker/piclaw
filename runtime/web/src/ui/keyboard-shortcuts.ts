@@ -34,8 +34,8 @@ export const KEYBOARD_SHORTCUT_ACTIONS: KeyboardShortcutActionDefinition[] = [
   {
     id: 'openQuickActions',
     label: 'Open quick actions',
-    description: 'Open the timeline quick actions palette for sessions, workspace commands, and slash commands. Default: Ctrl+Shift+Space.',
-    defaultBindings: ['ctrl+shift+space'],
+    description: 'Open the timeline quick actions palette for sessions, workspace commands, and slash commands. Default: Meta+Shift+Q.',
+    defaultBindings: ['meta+shift+q'],
   },
   {
     id: 'previousChat',

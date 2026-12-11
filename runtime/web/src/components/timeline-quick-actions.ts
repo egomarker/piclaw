@@ -152,11 +152,13 @@ export function TimelineQuickActions({
 
     useEffect(() => {
         const onOpenQuickActions = () => {
-            if (!openRef.current) {
-                setQuery('');
-                setHighlightIndex(0);
-                setOpen(true);
+            if (openRef.current) {
+                setOpen(false);
+                return;
             }
+            setQuery('');
+            setHighlightIndex(0);
+            setOpen(true);
             requestAnimationFrame(() => inputRef.current?.focus?.());
         };
         window.addEventListener('piclaw:open-quick-actions', onOpenQuickActions);
