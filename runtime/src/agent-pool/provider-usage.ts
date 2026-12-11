@@ -67,6 +67,19 @@ function formatResetDescription(date: Date | null): string | null {
   return `resets in ~${days}d ${hours}h`;
 }
 
+function formatUsageWindowLabel(windowMinutes: number | null): string {
+  if (windowMinutes == null || !Number.isFinite(windowMinutes) || windowMinutes <= 0) return "window";
+  if (windowMinutes >= 7 * 24 * 60) return "wk";
+  if (windowMinutes >= 24 * 60) return `${Math.round(windowMinutes / (24 * 60))}d`;
+  if (windowMinutes >= 60) return `${Math.round(windowMinutes / 60)}h`;
+  return `${Math.max(1, Math.round(windowMinutes))}m`;
+}
+
+function windowMinutesFromLimit(limitSeconds: unknown): number | null {
+  const seconds = Number(limitSeconds);
+  return Number.isFinite(seconds) && seconds > 0 ? Math.max(1, Math.round(seconds / 60)) : null;
+}
+
 function makeWindow(label: string, usedInput: unknown, resetInput: unknown, windowMinutes: number | null): ProviderUsageWindow | null {
   const used = clampPercent(usedInput);
   if (used == null) return null;
@@ -89,8 +102,8 @@ function buildCodexHint(primary: ProviderUsageWindow | null, secondary: Provider
   const parts: string[] = [];
   const p1 = compactPercent(primary?.remaining_percent ?? null);
   const p2 = compactPercent(secondary?.remaining_percent ?? null);
-  if (p1) parts.push(`5h ${p1}`);
-  if (p2) parts.push(`wk ${p2}`);
+  if (p1 && primary) parts.push(`${primary.label} ${p1}`);
+  if (p2 && secondary) parts.push(`${secondary.label} ${p2}`);
   if (unlimited) parts.push("credits ∞");
   else if (credits != null && Number.isFinite(credits)) parts.push(`credits ${credits.toFixed(credits >= 100 ? 0 : 1).replace(/\.0$/, "")}`);
   return parts.join(" • ");
@@ -128,8 +141,12 @@ async function fetchCodexUsage(modelRuntime: UsageModelRuntime, authPath: string
   });
   if (!res.ok) return null;
   const payload = (await res.json()) as any;
-  const primary = makeWindow("5h", payload?.rate_limit?.primary_window?.used_percent, payload?.rate_limit?.primary_window?.reset_at, Number.isFinite(payload?.rate_limit?.primary_window?.limit_window_seconds) ? Math.round(payload.rate_limit.primary_window.limit_window_seconds / 60) : 300);
-  const secondary = makeWindow("week", payload?.rate_limit?.secondary_window?.used_percent, payload?.rate_limit?.secondary_window?.reset_at, Number.isFinite(payload?.rate_limit?.secondary_window?.limit_window_seconds) ? Math.round(payload.rate_limit.secondary_window.limit_window_seconds / 60) : null);
+  const primaryWindow = payload?.rate_limit?.primary_window ?? null;
+  const secondaryWindow = payload?.rate_limit?.secondary_window ?? null;
+  const primaryMinutes = windowMinutesFromLimit(primaryWindow?.limit_window_seconds);
+  const secondaryMinutes = windowMinutesFromLimit(secondaryWindow?.limit_window_seconds);
+  const primary = makeWindow(formatUsageWindowLabel(primaryMinutes), primaryWindow?.used_percent, primaryWindow?.reset_at, primaryMinutes);
+  const secondary = makeWindow(formatUsageWindowLabel(secondaryMinutes), secondaryWindow?.used_percent, secondaryWindow?.reset_at, secondaryMinutes);
   const credits = payload?.credits?.balance != null ? Number(payload.credits.balance) : null;
   const unlimited = Boolean(payload?.credits?.unlimited);
   return { provider: "openai-codex", source: "chatgpt-usage-api", plan: typeof payload?.plan_type === "string" ? payload.plan_type : null, fetched_at: new Date().toISOString(), primary, secondary, credits_remaining: Number.isFinite(credits) ? credits : null, credits_unlimited: unlimited, hint_short: buildCodexHint(primary, secondary, Number.isFinite(credits) ? credits : null, unlimited) };
