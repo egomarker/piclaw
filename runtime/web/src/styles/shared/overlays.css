@@ -93,6 +93,7 @@
 }
 
 .attachment-preview-download,
+.attachment-preview-share,
 .attachment-preview-zen,
 .attachment-preview-close {
     border: 1px solid var(--border-color);
@@ -103,6 +104,22 @@
     font: inherit;
     padding: 8px 12px;
     text-decoration: none;
+}
+
+.attachment-preview-share:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.attachment-preview-share-status {
+    padding: 6px var(--spacing-lg);
+    border-top: 1px solid var(--border-color);
+    color: var(--text-secondary);
+    font-size: var(--font-size-sm);
+}
+
+.attachment-preview-share-status.is-error {
+    color: var(--danger-color);
 }
 
 .attachment-preview-body {

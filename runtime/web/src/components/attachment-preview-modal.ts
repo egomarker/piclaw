@@ -1,7 +1,7 @@
 import { html, useEffect, useMemo, useRef, useState } from '../vendor/preact-htm.js';
 import { useTranslation } from '../utils/i18n.js';
 import { BodyPortal } from './body-portal.js';
-import { getMediaBlob, getMediaUrl } from '../api.js';
+import { getMediaBlob, getMediaFile, getMediaUrl } from '../api.js';
 import { renderMarkdown, renderMermaidDiagrams } from '../markdown.js';
 import { formatFileSize, formatTimestamp } from '../utils/format.js';
 import { highlightCodeToHtml, normalizeCodeLanguageLabel, extensionToLanguage } from '../utils/code-highlighting.js';
@@ -11,6 +11,7 @@ import {
     resolveAddonAttachmentPreview,
 } from '../ui/addon-web-extensions.js';
 import { getAttachmentPreviewKind, getAttachmentPreviewLabel, isMarkdownAttachmentPreview } from '../ui/attachment-preview.js';
+import { shareAttachmentFile, shouldShowAttachmentShare } from '../ui/attachment-share.js';
 import { inferDelimitedPreviewDelimiter, parseDelimitedPreview } from '../ui/delimited-preview.js';
 import { formatCompressionRatio, getCompressionMethodLabel, parseZipPreview } from '../ui/zip-preview.js';
 
@@ -131,6 +132,10 @@ export function AttachmentPreviewModal({ mediaId, info, onClose }) {
     const [delimitedPreview, setDelimitedPreview] = useState(null);
     const [error, setError] = useState(null);
     const [maximized, setMaximized] = useState(false);
+    const shareEnabled = useMemo(() => shouldShowAttachmentShare(), []);
+    const [shareBusy, setShareBusy] = useState(false);
+    const [shareStatus, setShareStatus] = useState(null);
+    const shareFilePromiseRef = useRef(null);
     const markdownContainerRef = useRef(null);
     const previewLanguage = useMemo(() => previewLanguageFromAttachment(info, filename), [info, filename]);
     const previewLanguageLabel = useMemo(() => previewLanguage ? normalizeCodeLanguageLabel(previewLanguage) : null, [previewLanguage]);
@@ -147,6 +152,37 @@ export function AttachmentPreviewModal({ mediaId, info, onClose }) {
         if (isMarkdown || !textContent || !previewLanguage) return '';
         return highlightCodeToHtml(textContent, previewLanguage);
     }, [isMarkdown, textContent, previewLanguage]);
+
+    const prefetchShareFile = () => {
+        if (!shareEnabled || shareFilePromiseRef.current) return;
+        const pending = getMediaFile(mediaId, filename, info?.content_type);
+        shareFilePromiseRef.current = pending;
+        pending.catch(() => {
+            if (shareFilePromiseRef.current === pending) shareFilePromiseRef.current = null;
+        });
+    };
+
+    const handleShare = async () => {
+        if (!shareEnabled || shareBusy) return;
+        setShareBusy(true);
+        setShareStatus(null);
+        try {
+            const pending = shareFilePromiseRef.current ?? getMediaFile(mediaId, filename, info?.content_type);
+            const file = await pending;
+            const outcome = await shareAttachmentFile({ file, title: filename });
+            if (outcome === 'unsupported') {
+                setShareStatus({ message: t('post.attachmentShareUnsupported'), error: true });
+            } else if (outcome === 'failed') {
+                setShareStatus({ message: t('post.attachmentShareError'), error: true });
+            }
+        } catch (shareError) {
+            console.warn('[preview] Attachment share failed:', shareError);
+            setShareStatus({ message: t('post.attachmentShareError'), error: true });
+        } finally {
+            shareFilePromiseRef.current = null;
+            setShareBusy(false);
+        }
+    };
 
     useEffect(() => {
         const handleEsc = (e) => {
@@ -259,6 +295,20 @@ export function AttachmentPreviewModal({ mediaId, info, onClose }) {
                                     Open in Tab
                                 </a>
                             `}
+                            ${shareEnabled && html`
+                                <button
+                                    class="attachment-preview-share"
+                                    type="button"
+                                    onPointerDown=${prefetchShareFile}
+                                    onClick=${(e) => {
+                                        e.stopPropagation();
+                                        void handleShare();
+                                    }}
+                                    disabled=${shareBusy}
+                                >
+                                    ${t('post.attachmentShare')}
+                                </button>
+                            `}
                             <a
                                 href=${getMediaUrl(mediaId)}
                                 download=${filename}
@@ -270,6 +320,9 @@ export function AttachmentPreviewModal({ mediaId, info, onClose }) {
                             <button class="attachment-preview-close" type="button" onClick=${onClose}>${t('preview.close')}</button>
                         </div>
                     </div>
+                    ${shareStatus && html`
+                        <div class=${`attachment-preview-share-status${shareStatus.error ? ' is-error' : ''}`}>${shareStatus.message}</div>
+                    `}
                     <div class="attachment-preview-body">
                         ${loading && html`<div class="attachment-preview-state">${t('preview.loading')}</div>`}
                         ${!loading && error && html`<div class="attachment-preview-state">${error}</div>`}
